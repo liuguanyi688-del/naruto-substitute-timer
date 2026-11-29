@@ -12,7 +12,7 @@ func TestPackageCandidates(t *testing.T) {
 		in   string
 		want []string
 	}{
-		{PackageAuto, []string{PackageFormal, PackageExperience}},
+		{PackageAuto, nil},
 		{PackageFormal, []string{PackageFormal}},
 		{PackageExperience, []string{PackageExperience}},
 		{"", nil},

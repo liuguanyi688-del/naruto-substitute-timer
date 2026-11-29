@@ -44,10 +44,7 @@ const (
 )
 
 func packageCandidates(pkg string) []string {
-	if pkg == PackageAuto {
-		return []string{PackageFormal, PackageExperience}
-	}
-	if pkg == "" {
+	if pkg == PackageAuto || pkg == "" {
 		return nil
 	}
 	return []string{pkg}

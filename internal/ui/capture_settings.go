@@ -87,7 +87,7 @@ func captureDiscoveryCanApply(view, activeView fyne.Window, generation, currentG
 func mumuPackageLabel(pkg string) string {
 	switch pkg {
 	case "", mumu.PackageAuto:
-		return "自动（正式版/体验版）"
+		return "自动（当前前台）"
 	case mumu.PackageFormal:
 		return "正式版"
 	case mumu.PackageExperience:
@@ -809,7 +809,7 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 	muDetails := container.NewVBox(
 		widget.NewLabel("MuMu 安装目录"), mumuRoot, browseMu,
 		widget.NewLabel("多开管理器中的实例编号（实例 0/1：第 1/2 个多开）"), mumuNumber,
-		widget.NewLabel("游戏版本（自动：先正式版，找不到再试体验版）"), mumuPackage,
+		widget.NewLabel("游戏版本（自动：跟随 MuMu 当前前台游戏）"), mumuPackage,
 	)
 	ldDetails := container.NewVBox(
 		widget.NewLabel("雷电安装目录"), ldRoot, browseLD,

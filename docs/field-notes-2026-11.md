@@ -47,4 +47,4 @@ substitutes.json（游戏 1.78.78.8 解包）811 替身：632×15s、158×10s。
 - 路径坑：可执行文件位于 `bin\` 且父目录含 `config.example.json`/assets 标记时，程序按开发布局把工作目录切到仓库根，忽略 `bin\config.json`。运行包改为独立目录 `D:\zai\naruto-fork\`，配置与 exe 同目录。
 - “设置已应用，但保存失败”出处为 `internal/ui/settings.go` 的 `showSettingsError`。三份真实配置 Load+Save 均成功；Fyne 滑杆边界值实测全部合法；上游 issue 无同款报告，v0.3.5 未改保存代码，尚无稳定复现。
 - fork 新增 Windows 原子替换重试（40/120/300ms），应对杀软/资源管理器瞬时占用；官方原版保持上游二进制不变。
-- 体验版包名确认为 `com.tencent.tiyan.KiHan`（正式版 `com.tencent.KiHan`）。默认只找正式版会导致体验版提示连接不上；fork 增加自动/正式版/体验版选择，自动按正式版→体验版顺序解析 SDK 显示层。
+- 体验版包名确认为 `com.tencent.tiyan.KiHan`（正式版 `com.tencent.KiHan`）。默认只找正式版会导致体验版提示连接不上；fork 增加自动/正式版/体验版选择。自动模式最终改为**当前前台显示**（空包名，SDK displayId=0），实测正式版与体验版之间切换均持续取得 2560×1440 有效帧；显式包名选项仍保留。
