@@ -37,6 +37,22 @@ type Client struct {
 
 const displayIDRefresh = 500 * time.Millisecond
 
+const (
+	PackageAuto       = "auto"
+	PackageFormal     = "com.tencent.KiHan"
+	PackageExperience = "com.tencent.tiyan.KiHan"
+)
+
+func packageCandidates(pkg string) []string {
+	if pkg == PackageAuto {
+		return []string{PackageFormal, PackageExperience}
+	}
+	if pkg == "" {
+		return nil
+	}
+	return []string{pkg}
+}
+
 func nativeCallError(err error) string {
 	if err == nil {
 		return ""
@@ -158,26 +174,36 @@ func (c *Client) captureLocked() (*image.RGBA, error) {
 		return nil, stageError(ProbeStageConnect, fmt.Errorf("MuMu capture is closed"))
 	}
 	id := c.opts.DisplayID
-	if c.opts.Package != "" && c.display != nil {
-		refresh := c.displayRefresh
-		if refresh <= 0 {
-			refresh = displayIDRefresh
-		}
-		now := time.Now()
-		if !c.displayValid || now.Sub(c.displayReadAt) >= refresh {
-			pkg, err := syscall.BytePtrFromString(c.opts.Package)
-			if err != nil {
-				return nil, stageError(ProbeStageDisplay, err)
+	if c.display != nil {
+		candidates := packageCandidates(c.opts.Package)
+		if len(candidates) > 0 {
+			refresh := c.displayRefresh
+			if refresh <= 0 {
+				refresh = displayIDRefresh
 			}
-			result, _, _ := c.display.Call(c.handle, uintptr(unsafe.Pointer(pkg)), 0)
-			runtime.KeepAlive(pkg)
-			if int32(result) < 0 {
-				c.displayValid = false
-				return nil, stageError(ProbeStageDisplay, fmt.Errorf("MuMu display for %q is unavailable", c.opts.Package))
+			now := time.Now()
+			if !c.displayValid || now.Sub(c.displayReadAt) >= refresh {
+				resolved := false
+				for _, name := range candidates {
+					pkg, err := syscall.BytePtrFromString(name)
+					if err != nil {
+						continue
+					}
+					result, _, _ := c.display.Call(c.handle, uintptr(unsafe.Pointer(pkg)), 0)
+					runtime.KeepAlive(pkg)
+					if int32(result) >= 0 {
+						c.displayID, c.displayValid, c.displayReadAt = int(int32(result)), true, now
+						resolved = true
+						break
+					}
+				}
+				if !resolved {
+					c.displayValid = false
+					return nil, stageError(ProbeStageDisplay, fmt.Errorf("MuMu display for %q is unavailable", c.opts.Package))
+				}
 			}
-			c.displayID, c.displayValid, c.displayReadAt = int(int32(result)), true, now
+			id = c.displayID
 		}
-		id = c.displayID
 	}
 	var width, height int32
 	result, _, callErr := c.capture.Call(c.handle, uintptr(id), 0, uintptr(unsafe.Pointer(&width)), uintptr(unsafe.Pointer(&height)), 0)
@@ -224,17 +250,23 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) hasGame() bool {
-	if c.opts.Package == "" {
+	candidates := packageCandidates(c.opts.Package)
+	if len(candidates) == 0 {
 		return true
 	}
 	if c.display == nil {
 		return false
 	}
-	pkg, err := syscall.BytePtrFromString(c.opts.Package)
-	if err != nil {
-		return false
+	for _, name := range candidates {
+		pkg, err := syscall.BytePtrFromString(name)
+		if err != nil {
+			continue
+		}
+		value, _, _ := c.display.Call(c.handle, uintptr(unsafe.Pointer(pkg)), 0)
+		runtime.KeepAlive(pkg)
+		if int32(value) >= 0 {
+			return true
+		}
 	}
-	value, _, _ := c.display.Call(c.handle, uintptr(unsafe.Pointer(pkg)), 0)
-	runtime.KeepAlive(pkg)
-	return int32(value) >= 0
+	return false
 }

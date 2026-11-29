@@ -32,6 +32,9 @@ func TestRecentAccountScreenshotSelectsCorrectOpponentWithoutNinja(t *testing.T)
 	}
 	f, err := os.Open("inbox/regressions/duel-shino-right-account-20260907.png")
 	if err != nil {
+		if os.IsNotExist(err) {
+			t.Skip("local regression fixture not present")
+		}
 		t.Fatal(err)
 	}
 	src, err := png.Decode(f)

@@ -311,7 +311,7 @@ func Default() Config {
 		},
 		Capture: CaptureConfig{
 			Provider:         "mumu-sdk",
-			MuMu:             MuMuCaptureConfig{Package: "com.tencent.KiHan"},
+			MuMu:             MuMuCaptureConfig{Package: "auto"},
 			Leidian:          LeidianCaptureConfig{Package: "com.tencent.KiHan", ConnectOnStart: true},
 			PreferredMethods: []string{"mumu-sdk"},
 			TimeoutMS:        1200,

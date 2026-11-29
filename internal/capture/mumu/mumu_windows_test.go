@@ -2,7 +2,26 @@
 
 package mumu
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
+
+func TestPackageCandidates(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want []string
+	}{
+		{PackageAuto, []string{PackageFormal, PackageExperience}},
+		{PackageFormal, []string{PackageFormal}},
+		{PackageExperience, []string{PackageExperience}},
+		{"", nil},
+	} {
+		if got := packageCandidates(tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("packageCandidates(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
 
 func TestBottomUpRGBAIsOwnedAndKeepsChannels(t *testing.T) {
 	src := []byte{1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 10, 11, 12, 0, 13, 14, 15, 0, 16, 17, 18, 0}

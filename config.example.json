@@ -8,7 +8,7 @@
   },
   "capture": {
     "provider": "mumu-sdk",
-    "mumu": { "package": "com.tencent.KiHan", "instance": 0, "displayId": 0 },
+    "mumu": { "package": "auto", "instance": 0, "displayId": 0 },
     "leidian": {
       "selection": "manual",
       "installDir": "",

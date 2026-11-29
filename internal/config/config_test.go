@@ -11,8 +11,8 @@ func TestDefaultValid(t *testing.T) {
 	if err := Validate(Default()); err != nil {
 		t.Fatalf("default config should be valid: %v", err)
 	}
-	if Default().UI.UpdateSource != "gitee" {
-		t.Fatalf("default update source = %q, want gitee", Default().UI.UpdateSource)
+	if Default().UI.UpdateSource != "github" {
+		t.Fatalf("default update source = %q, want github", Default().UI.UpdateSource)
 	}
 }
 
@@ -50,7 +50,7 @@ func TestUpdateSourceValidationAndLegacyDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.UI.UpdateSource != "gitee" {
+	if loaded.UI.UpdateSource != "github" {
 		t.Fatalf("legacy source = %q", loaded.UI.UpdateSource)
 	}
 	loaded.UI.UpdateSource = "github"

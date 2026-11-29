@@ -70,7 +70,7 @@ func TestCaptureStateTextSeparatesSavedAndAppliedTargets(t *testing.T) {
 		LastError:         "连接 MuMu 实例失败",
 	}
 	text := captureStateText(`C:\cfg\config.json`, saved, state)
-	for _, want := range []string{"已保存：MuMu · D:\\MuMu · 实例 0", "已请求应用：MuMu · E:\\MuMu · 实例 2", "采集器已应用：MuMu · D:\\MuMu · 实例 0", "正在切换", "最近连接/采集异常"} {
+	for _, want := range []string{"已保存：MuMu · D:\\MuMu · 实例 0 · 自动（正式版/体验版）", "已请求应用：MuMu · E:\\MuMu · 实例 2 · 自动（正式版/体验版）", "采集器已应用：MuMu · D:\\MuMu · 实例 0 · 自动（正式版/体验版）", "正在切换", "最近连接/采集异常"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in %q", want, text)
 		}

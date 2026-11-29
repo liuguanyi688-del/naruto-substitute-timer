@@ -84,6 +84,30 @@ func captureDiscoveryCanApply(view, activeView fyne.Window, generation, currentG
 	return view == activeView && generation == currentGeneration && scannedProvider == activeProvider
 }
 
+func mumuPackageLabel(pkg string) string {
+	switch pkg {
+	case "", mumu.PackageAuto:
+		return "自动（正式版/体验版）"
+	case mumu.PackageFormal:
+		return "正式版"
+	case mumu.PackageExperience:
+		return "体验版"
+	default:
+		return pkg
+	}
+}
+
+func mumuPackageValue(label string) string {
+	switch label {
+	case "正式版":
+		return mumu.PackageFormal
+	case "体验版":
+		return mumu.PackageExperience
+	default:
+		return mumu.PackageAuto
+	}
+}
+
 func captureTargetText(c config.CaptureConfig) string {
 	switch captureProvider(c) {
 	case "auto":
@@ -109,13 +133,13 @@ func captureTargetText(c config.CaptureConfig) string {
 	}
 	target := c.MuMu
 	if target.Selection == "auto" || (target.Selection == "" && target.InstallDir == "" && target.Instance == 0 && target.DLLPath == "") {
-		return "MuMu · 自动检测"
+		return "MuMu · 自动检测 · " + mumuPackageLabel(target.Package)
 	}
 	root := strings.TrimSpace(target.InstallDir)
 	if root == "" {
 		root = "未指定安装目录"
 	}
-	return fmt.Sprintf("MuMu · %s · 实例 %d", root, target.Instance)
+	return fmt.Sprintf("MuMu · %s · 实例 %d · %s", root, target.Instance, mumuPackageLabel(target.Package))
 }
 
 func selectionFromFields(root, instance string, base config.MuMuCaptureConfig) (config.MuMuCaptureConfig, error) {
@@ -266,6 +290,12 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 	mumuRoot.SetText(current.MuMu.InstallDir)
 	mumuNumber := widget.NewEntry()
 	mumuNumber.SetText(strconv.Itoa(current.MuMu.Instance))
+	mumuPackage := widget.NewSelect([]string{
+		mumuPackageLabel(mumu.PackageAuto),
+		mumuPackageLabel(mumu.PackageFormal),
+		mumuPackageLabel(mumu.PackageExperience),
+	}, nil)
+	mumuPackage.SetSelected(mumuPackageLabel(current.MuMu.Package))
 
 	ldRoot := widget.NewEntry()
 	ldRoot.SetPlaceHolder("例如 E:\\leidian\\LDPlayer14")
@@ -681,6 +711,10 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 		// A successful single-instance MuMu probe resolves the automatic choice
 		// to a manual target. Preserve that target and rebuild it from visible
 		// fields so post-probe edits cannot bypass the current-target check.
+		draft.MuMu.Package = mumuPackageValue(mumuPackage.Selected)
+		if draft.MuMu.Selection == "" {
+			draft.MuMu.Selection = "auto"
+		}
 		if selected > 0 || draft.MuMu.Selection == "manual" {
 			next, err := selectionFromFields(mumuRoot.Text, mumuNumber.Text, draft.MuMu)
 			if err != nil {
@@ -738,6 +772,7 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 			dialog.ShowError(err, w)
 			return
 		}
+		next.Package = mumuPackageValue(mumuPackage.Selected)
 		test.Disable()
 		status.SetText("正在通过独立进程检查 MuMu SDK 连接与截图…")
 		executable := s.executablePath
@@ -774,6 +809,7 @@ func (s *session) captureControls(w fyne.Window) fyne.CanvasObject {
 	muDetails := container.NewVBox(
 		widget.NewLabel("MuMu 安装目录"), mumuRoot, browseMu,
 		widget.NewLabel("多开管理器中的实例编号（实例 0/1：第 1/2 个多开）"), mumuNumber,
+		widget.NewLabel("游戏版本（自动：先正式版，找不到再试体验版）"), mumuPackage,
 	)
 	ldDetails := container.NewVBox(
 		widget.NewLabel("雷电安装目录"), ldRoot, browseLD,
