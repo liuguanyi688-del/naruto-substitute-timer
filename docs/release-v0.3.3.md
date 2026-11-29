@@ -1,6 +1,6 @@
 # v0.3.3 · Windows 独立性能报告与离线导出
 
-官网（下载、教程）：https://hy.312166.xyz · BUG 反馈 QQ 群：1109044204
+官网（下载、教程）：https://hy.312166.xyz · 本 fork 反馈请到 GitHub Issues。
 
 ## Windows 性能报告
 
