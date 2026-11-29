@@ -6,6 +6,13 @@ Windows 10/11 x64 · MuMu / 雷电(LDPlayer) · 本地视觉识别 · MIT
 
 识别游戏画面的替身豆，在悬浮窗显示对方替身倒计时。模型、忍者资料、场景模板和 OCR 运行依赖均已内置。
 
+## 本 fork 相对上游的改动
+- 基于上游 **v0.3.5**（公告、倒计时提醒、永夜逐光扉间适配）。
+- UI、诊断包、README、使用说明和站点首页的反馈入口改为本仓库 GitHub Issues；保留 MIT 许可证与上游署名。
+- 更新检查改指本仓库，默认更新渠道为 GitHub，避免打磨版被上游发布覆盖。
+- Windows 配置原子替换增加 40/120/300ms 瞬时锁重试，降低杀软/资源管理器占用导致的保存失败。
+- 实测记录与已知边界见 [docs/field-notes-2026-11.md](docs/field-notes-2026-11.md)。
+
 ## 下载与使用
 
 到 [本仓库发布页](https://github.com/liuguanyi688-del/naruto-substitute-timer/releases/latest) 选择（首次发布前可用上游原版，或自行 `build.bat` 构建）：

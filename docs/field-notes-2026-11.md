@@ -39,5 +39,11 @@ substitutes.json（游戏 1.78.78.8 解包）811 替身：632×15s、158×10s。
 低置信 annotated 裁块（≥5s 间隔），不含全帧流水。不读内存、不注入、不 Frida（作者明确避 ACE/tersafe）。
 
 ## 决策日志
-- 2026-11-19：定档 poll 100ms + minimumConfirmFrames 2（用户：高端操作吃帧率，宁要 10Hz）。
 - 2026-11-19：fork 打磨启动；UI/文档/站点群聊入口替换为本仓库 Issues；更新源改指本仓库；默认更新渠道 github。
+
+## 2026-11-29 更新与保存失败调查
+- 上游发布 v0.3.5（公告、倒计时提醒、永夜逐光扉间 HUD 适配）；官方 Windows 包 SHA256 校验通过，原版升级并保留配置。
+- fork 以 v0.3.5 为底合并既有 UI 改动；构建版本 `0.3.5-fork.1`。
+- 路径坑：可执行文件位于 `bin\` 且父目录含 `config.example.json`/assets 标记时，程序按开发布局把工作目录切到仓库根，忽略 `bin\config.json`。运行包改为独立目录 `D:\zai\naruto-fork\`，配置与 exe 同目录。
+- “设置已应用，但保存失败”出处为 `internal/ui/settings.go` 的 `showSettingsError`。三份真实配置 Load+Save 均成功；Fyne 滑杆边界值实测全部合法；上游 issue 无同款报告，v0.3.5 未改保存代码，尚无稳定复现。
+- fork 新增 Windows 原子替换重试（40/120/300ms），应对杀软/资源管理器瞬时占用；官方原版保持上游二进制不变。

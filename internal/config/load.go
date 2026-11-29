@@ -9,8 +9,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 const DefaultPath = "config.json"
@@ -145,7 +147,19 @@ func writeFile(path string, data []byte) error {
 	if err = tmp.Close(); err != nil {
 		return fmt.Errorf("close config %q: %w", path, err)
 	}
-	if err = os.Rename(tmpPath, path); err != nil {
+	if err = os.Rename(tmpPath, path); err != nil && runtime.GOOS == "windows" {
+		// Antivirus or Explorer can hold the target briefly after a settings change.
+		for _, delay := range []time.Duration{40 * time.Millisecond, 120 * time.Millisecond, 300 * time.Millisecond} {
+			time.Sleep(delay)
+			if retryErr := os.Rename(tmpPath, path); retryErr == nil {
+				err = nil
+				break
+			} else {
+				err = retryErr
+			}
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("replace config %q: %w", path, err)
 	}
 	return nil
