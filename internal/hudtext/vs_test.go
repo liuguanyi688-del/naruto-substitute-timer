@@ -31,6 +31,19 @@ func TestVSFooterAccountRequiresCompleteConfiguredName(t *testing.T) {
 	}
 }
 
+func TestVSFooterAccountMatchesAnyConfiguredName(t *testing.T) {
+	names := []string{"白方小", "自然选择", "另一个账号"}
+	for _, name := range names {
+		raw := [variants]string{name, name, ""}
+		if got := footerAccount(raw, names); got != name {
+			t.Fatalf("configured name %q: got %q", name, got)
+		}
+	}
+	if got := footerAccount([variants]string{"陌生账号", "陌生账号", ""}, names); got != "" {
+		t.Fatalf("unconfigured name accepted: %q", got)
+	}
+}
+
 func testVSFooter(t *testing.T, mineSide int) (*Engine, *fakeEngine, *fakeReader, *image.RGBA, []ocr.Line) {
 	t.Helper()
 	cfg := config.Default()
