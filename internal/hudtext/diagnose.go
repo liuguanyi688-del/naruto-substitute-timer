@@ -37,6 +37,9 @@ func Diagnose(ctx context.Context, reader ocr.Recognizer, img *image.RGBA, cfg c
 		if profile == "vs" {
 			names, _ := configuredNames(cfg.UI.PlayerNames)
 			report.Titles[i].Account = footerAccount(raw, names)
+		} else if profile == "vs-team3" {
+			names, _ := configuredNames(cfg.UI.PlayerNames)
+			report.Titles[i].Account = footerAccountLoose(raw, names)
 		} else {
 			report.Titles[i] = dict.consensus(raw)
 		}

@@ -92,6 +92,7 @@ type Engine struct {
 	sides                 [2]sideState
 	names_                *nameLayout // cached for e.cfg.Layout; nil = rebuild
 	namesBad              bool        // e.cfg.Layout has an invalid content mode
+	vsProfile             string      // last VS account strip layout that produced a match
 	status, lastError     string
 	jobs                  chan job
 	results               chan completion
@@ -172,6 +173,17 @@ func (e *Engine) read(request job) (out completion) {
 				out.titles[i].Account = footerAccount(raw, request.names)
 				// The whole footer signature binds the COMPLETE account. A local
 				// prefix proof could survive an appended character in a new name.
+				continue
+			}
+			if request.key.profile == "vs-team3" {
+				// The 3v3 footer is a wide strip that can carry a rank badge or a
+				// loading percentage beside the account, and OCR can misread one
+				// glyph, so it matches a complete name instead of the whole strip.
+				// Evidence is taken from the text that was read, not the
+				// configured spelling, or a tolerated glyph would leave no proof.
+				account, read := footerAccountLooseText(raw, request.names)
+				out.titles[i].Account = account
+				out.proofs[i][1] = sheet.evidence(lines, request, i, read)
 				continue
 			}
 			out.titles[i] = e.dict.consensus(raw)
@@ -326,7 +338,10 @@ func (e *Engine) AnalyzeAt(img *image.RGBA, at time.Time) engine.Result {
 	}
 	profile := res.LayoutProfile
 	if vs {
-		profile = "vs"
+		profile = e.vsProfile
+		if profile != "vs-team3" {
+			profile = "vs"
+		}
 	}
 	active := !e.closed && img != nil && (vs || (e.enabled && res.Fighting && !res.Uncertain && (profile == "duel" || profile == "camp")))
 	var regions [2]image.Rectangle
@@ -384,6 +399,19 @@ func (e *Engine) AnalyzeAt(img *image.RGBA, at time.Time) engine.Result {
 					observeBound(&s.account, &s.accountProof, title.Account, done.proofs[i][1], img, done.job.at, unchanged)
 					if unchanged {
 						s.candidate.observe(title.Candidate, done.job.at)
+					}
+				}
+				if vs {
+					// Standard and 3v3 team VS use different account strips. Try
+					// one layout first; if it yields no configured account, use
+					// the other on the next OCR pass and remember the one that
+					// worked.
+					if done.titles[0].Account != "" || done.titles[1].Account != "" {
+						e.vsProfile = done.job.key.profile
+					} else if done.job.key.profile == "vs" {
+						e.vsProfile = "vs-team3"
+					} else if done.job.key.profile == "vs-team3" {
+						e.vsProfile = "vs"
 					}
 				}
 			}

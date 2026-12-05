@@ -231,10 +231,10 @@
       "file": "vs_mark.png",
       "scene": "vs",
       "roi": {
-        "x": 0.445,
-        "y": 0.72,
-        "width": 0.11,
-        "height": 0.14
+        "x": 0.4,
+        "y": 0.7,
+        "width": 0.2,
+        "height": 0.28
       },
       "threshold": 0.8
     },

@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - "v*"
+      # Fork releases (v0.3.5-fork.3) are built and published manually; the
+      # metadata job only accepts vN.N.N, so skip them instead of failing
+      # every fork release run.
+      - "!v*-fork.*"
   workflow_dispatch:
     inputs:
       tag:

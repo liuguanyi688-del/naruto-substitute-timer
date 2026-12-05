@@ -81,6 +81,9 @@ func (n *nameLayout) regions(img *image.RGBA, profile string) ([2]image.Rectangl
 	if profile == "vs" {
 		return vsNameRegions(ca, img.Bounds())
 	}
+	if profile == "vs-team3" {
+		return vsNameRegionsTeam3(ca, img.Bounds())
+	}
 	positions := n.layout.PositionsInImage(profile, img, ca)
 	if len(positions) != 2*cfg.BeadsPerSide || cfg.BeadsPerSide < 1 {
 		return out, false

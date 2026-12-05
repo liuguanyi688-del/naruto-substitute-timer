@@ -196,7 +196,6 @@ func (s *session) buildSettings(tab int) {
 		})
 	}
 	s.mu.Lock()
-	name := strings.Join(s.cfg.UI.PlayerNames, "，")
 	ninjaText := s.cfg.UI.NinjaQuery
 	mode, remember, top := s.cfg.UI.PlayerSide, s.remember, s.topmost
 	autoText, preMatchSide := s.cfg.UI.AutoTextRecognition, s.cfg.UI.PreMatchSideRecognition
@@ -225,14 +224,53 @@ func (s *session) buildSettings(tab int) {
 	rememberChk := widget.NewCheck("记住认边方式（下次启动沿用）", nil)
 	rememberChk.SetChecked(remember)
 	rememberChk.OnChanged = func(checked bool) { showSettingsError(s.setRememberSide(checked), w) }
-	preMatchSideCheck := widget.NewCheck("开局/换人画面自动认边", nil)
+	preMatchSideCheck := widget.NewCheck("开局/换人画面自动认边（推荐）", nil)
 	preMatchSideCheck.SetChecked(preMatchSide)
 	preMatchSideCheck.OnChanged = func(on bool) { showSettingsError(s.setPreMatchSideRecognition(on), w) }
 
 	// ---- 名字与忍者（点保存生效） ----
+	draft := splitNames(strings.Join(s.cfg.UI.PlayerNames, "，"))
 	nameEntry := widget.NewEntry()
-	nameEntry.SetPlaceHolder("自己的账号名，用来自动认边；多个用逗号分隔")
-	nameEntry.SetText(name)
+	nameEntry.SetPlaceHolder("输入账号名后点“添加”")
+	nameList := container.NewVBox()
+	var renderNames func()
+	addName := func() {
+		changed := false
+		for _, n := range splitNames(nameEntry.Text) {
+			if !slices.Contains(draft, n) {
+				draft = append(draft, n)
+				changed = true
+			}
+		}
+		if changed {
+			nameEntry.SetText("")
+			renderNames()
+		}
+	}
+	renderNames = func() {
+		nameList.RemoveAll()
+		if len(draft) == 0 {
+			nameList.Add(wrapped("还没有添加账号名。填一个账号名点“添加”，换号时不用再改设置。"))
+		}
+		for _, n := range draft {
+			name := n
+			nameList.Add(container.NewBorder(nil, nil, nil,
+				widget.NewButton("删除", func() {
+					for i, v := range draft {
+						if v == name {
+							draft = append(draft[:i], draft[i+1:]...)
+							break
+						}
+					}
+					renderNames()
+				}),
+				widget.NewLabel(name)))
+		}
+		nameList.Refresh()
+	}
+	renderNames()
+	nameEntry.OnSubmitted = func(string) { addName() }
+	nameInput := container.NewBorder(nil, nil, nil, widget.NewButton("添加", addName), nameEntry)
 	ninjaEntry := widget.NewSelectEntry([]string{"", ninja.FifthMizukage, ninja.Hashirama, ninja.Madara, ninja.Obito, ninja.Naruto, ninja.HanzoEdo})
 	ninjaEntry.SetPlaceHolder("留空自动；或选择完整忍者版本")
 	ninjaEntry.SetText(ninjaText)
@@ -252,7 +290,13 @@ func (s *session) buildSettings(tab int) {
 	topChk := widget.NewCheck("窗口置顶", nil)
 	topChk.SetChecked(top)
 	save := widget.NewButtonWithIcon("保存名字与忍者", theme.DocumentSaveIcon(), func() {
-		if err := s.applySettings(nameEntry.Text, ninjaEntry.Text, sideSel.Selected, rememberChk.Checked, topChk.Checked); err != nil {
+		// Include a typed name even if the user pressed Save without Add.
+		for _, n := range splitNames(nameEntry.Text) {
+			if !slices.Contains(draft, n) {
+				draft = append(draft, n)
+			}
+		}
+		if err := s.applySettings(strings.Join(draft, "，"), ninjaEntry.Text, sideSel.Selected, rememberChk.Checked, topChk.Checked); err != nil {
 			showSettingsError(err, w)
 			return
 		}
@@ -357,9 +401,13 @@ func (s *session) buildSettings(tab int) {
 		sectionCard("我方所在边", container.NewVBox(sideSel, rememberChk,
 			wrapped("点选即生效。选的是我方，浮窗计时的是另一边；自动尚未认出时显示“待认边”。"),
 			preMatchSideCheck,
-			wrapped("默认关闭。先在下方“我的名字”填写并保存我的账号名，开局和换人的 VS 底部仅按账号名精确匹配；不改手动选择的左/右边。此开关独立于战斗名字 OCR，战斗 OCR 关闭也可用。"))),
+			wrapped("推荐开启：开局三人 VS 和死亡换人 VS 的底部账号名没有战斗特效遮挡，通常比局内名字更稳。"),
+			wrapped("只按完整账号精确匹配；不改手动选择的左/右边；独立于下方“战斗画面识别名字”，战斗 OCR 关闭也能用。"),
+			wrapped("开启后进 VS 画面，浮窗会从“待认边”变成“对面·左/右”。"))),
 		sectionCard("名字与对面忍者", container.NewVBox(
-			widget.NewLabel("我的名字"), nameEntry, textCheck, s.textStatusLabel, gpuChk,
+			widget.NewLabel("我的账号（可添加多个）"), nameList, nameInput,
+			wrapped("换号时不用改设置：这里添加过的账号都会参与自动认边，按完整账号精确匹配。一次粘贴多个名字时，逗号、顿号或空格会被拆开。"),
+			textCheck, s.textStatusLabel, gpuChk,
 			widget.NewLabel("指定对面忍者（留空自动识别）"), ninjaEntry,
 			wrapped("照美冥［五代目水影］和半藏［秽土转生］同时显示 15 秒 / 10 秒。名字和忍者点下方按钮保存。"),
 			save)),
