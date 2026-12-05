@@ -16,9 +16,24 @@ class Settings(context: Context) {
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val listeners = CopyOnWriteArrayList<(String) -> Unit>()
 
+    init {
+        // Once, on the first start of a version where 自动认边 is a switch (default off) and both
+        // sides are shown by default: someone who had typed 我的名字 was using automatic sides, so
+        // they keep it, and whoever saw only the opponent (automatic or a remembered side) keeps
+        // that view. Everyone else (no name: the side could never be found, the card said 待认边)
+        // gets the new defaults. Writing the switch makes this run only once.
+        if (!prefs.contains(KEY_AUTO_SIDE_RECOGNITION)) {
+            val named = prefs.getString(KEY_PLAYER_NAMES, "")!!.isNotBlank()
+            val pinned = prefs.getBoolean(KEY_REMEMBER_SIDE, true) &&
+                prefs.getString(KEY_PLAYER_SIDE, "auto").let { it == "left" || it == "right" }
+            prefs.edit().apply {
+                putBoolean(KEY_AUTO_SIDE_RECOGNITION, named)
+                if ((named || pinned) && !prefs.contains(KEY_SHOW_BOTH)) putBoolean(KEY_SHOW_BOTH, false)
+            }.apply()
+        }
+    }
+
     // ---- 固定参数（Go config.Default()，Android 不提供修改入口） ----
-    /** ui.pollIntervalMs：对局中采集/识别间隔。 */
-    val pollIntervalMs: Int = 16
     /** ui.idlePollIntervalMs：非对局时的间隔。 */
     val idlePollIntervalMs: Int = 400
     /** tracking.minimumConfirmFrames */
@@ -37,20 +52,40 @@ class Settings(context: Context) {
     val substituteCooldownSeconds: Double = 15.0
 
     // ---- 用户设置 ----
+    /**
+     * ui.pollIntervalMs：对局中下一帧最早在上一帧开始后多少毫秒识别 ∈ [16, 1000]（默认 16 = 尽快）。
+     * 实际间隔还受截图和识别耗时限制（Session.observedIntervalMillis）；无障碍截屏最快约 333 毫秒一次。
+     */
+    var pollIntervalMs: Int
+        @Synchronized get() = prefs.getInt(KEY_POLL_INTERVAL, DEFAULT_POLL_INTERVAL_MS).coerceIn(POLL_INTERVAL_MIN_MS, POLL_INTERVAL_MAX_MS)
+        set(value) = put(KEY_POLL_INTERVAL) { putInt(KEY_POLL_INTERVAL, value.coerceIn(POLL_INTERVAL_MIN_MS, POLL_INTERVAL_MAX_MS)) }
+
     /** ui.playerNames：我方账号名（已 trim，去空）。 */
     var playerNames: List<String>
         @Synchronized get() = prefs.getString(KEY_PLAYER_NAMES, "")!!.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         set(value) = put(KEY_PLAYER_NAMES) { putString(KEY_PLAYER_NAMES, value.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")) }
 
-    /** ui.playerSide："auto" / "left" / "right"。 */
+    /** ui.playerSide："left" / "right" = 手动选的我方；"auto" = 没有手动选（是否自动认边看 [autoSideRecognition]）。 */
     var playerSide: String
         @Synchronized get() = when (val v = prefs.getString(KEY_PLAYER_SIDE, "auto")) { "left", "right" -> v; else -> "auto" }
         set(value) = put(KEY_PLAYER_SIDE) { putString(KEY_PLAYER_SIDE, if (value == "left" || value == "right") value else "auto") }
+
+    /**
+     * 自动认边（Android）：没有手动选边时，对局中读血条上方的账号名找我方。默认关——两边计时不需要
+     * 知道我方在哪边；关着时不读文字，也不采用任何自动认出的边。
+     */
+    var autoSideRecognition: Boolean
+        @Synchronized get() = prefs.getBoolean(KEY_AUTO_SIDE_RECOGNITION, false)
+        set(value) = put(KEY_AUTO_SIDE_RECOGNITION) { putBoolean(KEY_AUTO_SIDE_RECOGNITION, value) }
 
     /** Optional opening/death-swap VS footer recognition; independent of battle title OCR. */
     var preMatchSideRecognition: Boolean
         @Synchronized get() = prefs.getBoolean(KEY_PRE_MATCH_SIDE_RECOGNITION, false)
         set(value) = put(KEY_PRE_MATCH_SIDE_RECOGNITION) { putBoolean(KEY_PRE_MATCH_SIDE_RECOGNITION, value) }
+
+    /** What the native core is told: the VS footer is only read for [autoSideRecognition]. */
+    val preMatchSideActive: Boolean
+        @Synchronized get() = autoSideRecognition && preMatchSideRecognition
 
     /** ui.rememberSide */
     var rememberSide: Boolean
@@ -62,9 +97,9 @@ class Settings(context: Context) {
         @Synchronized get() = prefs.getString(KEY_NINJA_QUERY, "")!!
         set(value) = put(KEY_NINJA_QUERY) { putString(KEY_NINJA_QUERY, value.trim()) }
 
-    /** ui.showBothSides */
+    /** ui.showBothSides：左右两边都显示（Android 默认开；关 = 知道我方在哪边时只显示对面）。 */
     var showBothSides: Boolean
-        @Synchronized get() = prefs.getBoolean(KEY_SHOW_BOTH, false)
+        @Synchronized get() = prefs.getBoolean(KEY_SHOW_BOTH, true)
         set(value) = put(KEY_SHOW_BOTH) { putBoolean(KEY_SHOW_BOTH, value) }
 
     /** ui.overlayMode："full" / "mini"。 */
@@ -213,7 +248,9 @@ class Settings(context: Context) {
 
     companion object {
         const val KEY_PLAYER_NAMES = "playerNames"
+        const val KEY_POLL_INTERVAL = "pollIntervalMs"
         const val KEY_PLAYER_SIDE = "playerSide"
+        const val KEY_AUTO_SIDE_RECOGNITION = "autoSideRecognition"
         const val KEY_PRE_MATCH_SIDE_RECOGNITION = "preMatchSideRecognition"
         const val KEY_REMEMBER_SIDE = "rememberSide"
         const val KEY_NINJA_QUERY = "ninjaQuery"
@@ -250,6 +287,12 @@ class Settings(context: Context) {
         const val FONT_SCALE_STEP = 0.01f
         const val CARD_STRETCH_MAX = 3.00f
         const val CARD_STRETCH_STEP = 0.05f
+        const val DEFAULT_POLL_INTERVAL_MS = 16
+        const val POLL_INTERVAL_MIN_MS = 16
+        const val POLL_INTERVAL_MAX_MS = 1000
+        /** A whole number of milliseconds in [POLL_INTERVAL_MIN_MS, POLL_INTERVAL_MAX_MS]; null = invalid (Go parsePollInterval). */
+        fun parsePollInterval(text: String): Int? =
+            text.trim().toIntOrNull()?.takeIf { it in POLL_INTERVAL_MIN_MS..POLL_INTERVAL_MAX_MS }
         const val WARN_SECONDS_MIN = 0.1
         const val WARN_SECONDS_MAX = 15.0
         fun clampWarnSeconds(v: Double): Double =
