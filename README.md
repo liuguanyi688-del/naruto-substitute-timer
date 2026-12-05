@@ -17,7 +17,19 @@ An open-source substitution cooldown timer and tracker for **Tencent Naruto Mobi
 - **悬浮窗与分辨率适配**：完整 / 迷你计时浮窗，可调整位置、大小和透明度；支持豆与头像区域校准，校准方案可在电脑和手机之间导入导出。
 - **本地屏幕识别**：不上传截图，不读取游戏内存，不注入或修改游戏；Android 版无需 Root。
 
-**BUG 反馈 QQ 群：1109044204**。遇到 MuMu SDK、截图或多开实例问题时，请在「诊断」中导出“支持诊断包（ZIP）”后反馈。
+**本项目为个人打磨 fork**：上游 [fangxiaobaiqaq1/naruto-substitute-timer](https://github.com/fangxiaobaiqaq1/naruto-substitute-timer)（MIT）。**BUG 反馈与忍者识别问题：[GitHub Issues](https://github.com/liuguanyi688-del/naruto-substitute-timer/issues)**，不要走上游的 QQ 群。遇到 MuMu SDK、截图或多开实例问题时，请在「诊断」中导出“支持诊断包（ZIP）”后附到 issue。
+
+## 本 fork 相对上游的改动
+
+- 基于上游 **v0.3.7**（安卓 14+ 录屏裁切修复、秒替漏检修复、可配置截图间隔、雷电窗口截屏保护）。
+- **多账号名列表**：设置里逐个「添加/删除」账号，换号不用改设置；上游是一行逗号分隔。
+- **忍界大战六人 VS 开局认边**：上游 VS 账号识别未改动，`vs-mark` 原 ROI 差 9px 判不出 `vs`（0.54 < 0.8），六人 VS 始终“待识别”。本 fork 放宽 ROI（实测 0.918）、新增六人账号框与自动回退，并只接受 ≤6 字符的完整账号名（容忍 OCR 单字误读与等级徽章/加载百分比）。详见 [docs/field-notes-2026-11.md](docs/field-notes-2026-11.md)。
+- **`timer-lab intervals` / `evidence`**：从对局录帧统计替身间隔，给 10s/15s 政策取证；用法见 [docs/开发与发布.md](docs/开发与发布.md)。
+- UI、诊断包、README、使用说明和站点首页的反馈入口改为本仓库 GitHub Issues；保留 MIT 许可证与上游署名。
+- 更新检查改指本仓库，默认更新渠道为 GitHub，避免打磨版被上游发布覆盖。
+- Windows 配置原子替换增加 40/120/300ms 瞬时锁重试，降低杀软/资源管理器占用导致的保存失败。
+- MuMu 采集支持正式版 `com.tencent.KiHan` 与体验版 `com.tencent.tiyan.KiHan`：设置 → 模拟器 → MuMu 高级设置可选"自动（当前前台）/正式版/体验版"。
+- 发布工作流跳过 `v*-fork.*` 标签（metadata 只接受 `vN.N.N`），fork 包手工构建发布。
 
 ## 下载与使用
 
