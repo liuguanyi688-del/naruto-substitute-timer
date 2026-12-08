@@ -27,38 +27,20 @@ func fightFrame(at time.Time) frame.Frame {
 	return frame.Frame{CapturedAt: at, Scene: "fight", Fighting: true}
 }
 
-func TestBlackoutShorterThanGraceKeepsSide(t *testing.T) {
+// A loading blackout between a VS page and the next fight is part of the same
+// match, so the recognised side survives it for any length.
+func TestBlackoutKeepsSide(t *testing.T) {
 	at := time.Unix(1700000000, 0)
 	s := sideSession(t)
-	// A VS page was recognised, then a 1.86 s loading blackout, then the fight.
 	s.maybeAutoSide(darkFrame(at, "blank"))
-	s.maybeAutoSide(darkFrame(at.Add(900*time.Millisecond), "blank"))
-	s.maybeAutoSide(darkFrame(at.Add(1860*time.Millisecond), "blank"))
+	s.maybeAutoSide(darkFrame(at.Add(2*time.Second), "blank"))
+	s.maybeAutoSide(darkFrame(at.Add(9*time.Second), "blank"))
 	if s.side != "right" {
-		t.Fatalf("side = %q after a 1.86s blackout, want right", s.side)
+		t.Fatalf("side = %q after a long blackout, want right", s.side)
 	}
-	s.maybeAutoSide(fightFrame(at.Add(1900 * time.Millisecond)))
+	s.maybeAutoSide(fightFrame(at.Add(10 * time.Second)))
 	if s.side != "right" {
 		t.Fatalf("side = %q on entering the fight, want right", s.side)
-	}
-	if !s.darkSince.IsZero() {
-		t.Fatalf("darkSince not reset on a fight frame: %v", s.darkSince)
-	}
-}
-
-func TestBlackoutLongerThanGraceClearsSide(t *testing.T) {
-	at := time.Unix(1700000000, 0)
-	s := sideSession(t)
-	// A finished match that never reaches a lobby or result page: the next VS
-	// page arrives 2.8 s later, so the side must already be gone.
-	s.maybeAutoSide(darkFrame(at, "blank"))
-	s.maybeAutoSide(darkFrame(at.Add(1900*time.Millisecond), "blank"))
-	if s.side != "right" {
-		t.Fatalf("side cleared too early at 1.9s: %q", s.side)
-	}
-	s.maybeAutoSide(darkFrame(at.Add(2000*time.Millisecond), "blank"))
-	if s.side != "" {
-		t.Fatalf("side = %q after a 2.0s blackout, want cleared", s.side)
 	}
 }
 
@@ -73,7 +55,20 @@ func TestLobbyAndResultClearImmediately(t *testing.T) {
 	}
 }
 
-func TestFightSceneKeepsSideWithoutBlackout(t *testing.T) {
+// A queue, pick or ban page belongs to a match that has not started, so a side
+// from the previous match must not survive it.
+func TestQueuePickBanClearSide(t *testing.T) {
+	at := time.Unix(1700000000, 0)
+	for _, scene := range []string{"queue", "pick", "ban"} {
+		s := sideSession(t)
+		s.maybeAutoSide(darkFrame(at, scene))
+		if s.side != "" {
+			t.Fatalf("%s retained the previous side: %q", scene, s.side)
+		}
+	}
+}
+
+func TestFightSceneKeepsSide(t *testing.T) {
 	at := time.Unix(1700000000, 0)
 	s := sideSession(t)
 	// scene=fight with fighting=false is an obscured HUD, not a blackout.
@@ -81,23 +76,29 @@ func TestFightSceneKeepsSideWithoutBlackout(t *testing.T) {
 	if s.side != "right" {
 		t.Fatalf("an obscured fight HUD cleared the side: %q", s.side)
 	}
-	if !s.darkSince.IsZero() {
-		t.Fatalf("an obscured fight HUD started a blackout timer: %v", s.darkSince)
+}
+
+// A new match's VS page must not inherit the previous match's side.
+func TestNewMatchVSClearsPreviousSide(t *testing.T) {
+	at := time.Unix(1700000000, 0)
+	s := sideSession(t)
+	s.autoIdentityFromVS = true
+	s.autoScene = "fight"
+	s.maybeAutoSide(frame.Frame{CapturedAt: at, Scene: "vs", Hold: true})
+	if s.side != "" {
+		t.Fatalf("a new match's VS page kept the previous side: %q", s.side)
 	}
 }
 
-func TestVSSceneResetsBlackoutTimer(t *testing.T) {
+// A death-swap VS page inside the same match keeps the side.
+func TestDeathSwapVSKeepsSide(t *testing.T) {
 	at := time.Unix(1700000000, 0)
 	s := sideSession(t)
-	s.maybeAutoSide(darkFrame(at, "blank"))
-	if s.darkSince.IsZero() {
-		t.Fatal("blackout timer not started")
-	}
-	s.maybeAutoSide(frame.Frame{CapturedAt: at.Add(time.Second), Scene: "vs", Hold: true})
-	if !s.darkSince.IsZero() {
-		t.Fatalf("VS page did not reset the blackout timer: %v", s.darkSince)
-	}
+	s.fighting = true
+	s.autoIdentityFromVS = true
+	s.autoScene = "fight"
+	s.maybeAutoSide(frame.Frame{CapturedAt: at, Scene: "vs", Hold: true})
 	if s.side != "right" {
-		t.Fatalf("VS page cleared the side: %q", s.side)
+		t.Fatalf("a death-swap VS page cleared the side: %q", s.side)
 	}
 }

@@ -79,37 +79,33 @@ type session struct {
 	calibrationFeed  calibrationFeed
 	calibrationWin   *calibrationWindow
 
-	mu                 sync.Mutex
-	beads              []frame.Bead
-	status             string
-	fighting           bool
-	fightHits          int
-	leaveHits          int
-	sceneObservedAt    time.Time
-	holdFreeze         bool
-	inheritOnReturn    bool
-	roundBaseline      [2]bool // Each side leaves opening calibration independently.
-	roundOpeningActive bool    // Opening marker can briefly disappear behind animation effects.
-	roundOpeningSeenAt time.Time
-	cadence            timerapp.ObservationCadence
-	syncLeft           bool
-	syncRight          bool
-	scene              string
-	hold               bool // Scene/capture uncertainty, never an individual bean's confidence.
-	captureLost        bool
-	engine             string
-	layoutProfile      string
-	observationSpace   timerapp.ObservationSpace
-	side               string
-	autoIdentity       identity.Readout
-	autoIdentityAt     time.Time
-	autoIdentityFromVS bool
-	// darkSince is when the screen stopped showing a battle or VS page (a
-	// loading blackout or an empty scene). A blackout shorter than
-	// darkGrace keeps the recognised side; a longer one clears it, because a
-	// match that ended without ever reaching a lobby or result page would
-	// otherwise carry the old side into the next match.
-	darkSince           time.Time
+	mu                  sync.Mutex
+	beads               []frame.Bead
+	status              string
+	fighting            bool
+	fightHits           int
+	leaveHits           int
+	sceneObservedAt     time.Time
+	holdFreeze          bool
+	inheritOnReturn     bool
+	roundBaseline       [2]bool // Each side leaves opening calibration independently.
+	roundOpeningActive  bool    // Opening marker can briefly disappear behind animation effects.
+	roundOpeningSeenAt  time.Time
+	cadence             timerapp.ObservationCadence
+	syncLeft            bool
+	syncRight           bool
+	scene               string
+	hold                bool // Scene/capture uncertainty, never an individual bean's confidence.
+	captureLost         bool
+	engine              string
+	layoutProfile       string
+	observationSpace    timerapp.ObservationSpace
+	side                string
+	autoIdentity        identity.Readout
+	autoIdentityAt      time.Time
+	autoIdentityFromVS  bool
+	autoScene           string
+	noFightHoldSince    time.Time
 	myName              string
 	oppName             string
 	leftNinja           string
@@ -853,20 +849,27 @@ func (s *session) captureOnce() {
 			s.inheritOnReturn = f.Scene == "vs" && s.fighting
 			s.holdFreeze = true
 		}
+		if s.expireNoFightHold(f) {
+			s.mu.Unlock()
+			s.refreshOverlay()
+			return
+		}
 		s.maybeAutoSide(f)
 		s.mu.Unlock()
 		s.refreshOverlay()
 		return
 	}
+	s.noFightHoldSince = time.Time{}
 	if f.Fighting && f.LayoutProfile != "" {
 		if s.layoutProfile != "" && s.layoutProfile != f.LayoutProfile {
 			// Different HUDs belong to different matches, never a bean drop.
 			s.left.Reset()
 			s.right.Reset()
-			s.fighting, s.holdFreeze = false, false
+			s.fighting, s.holdFreeze, s.inheritOnReturn = false, false, false
 			s.clearRoundOpening()
 			s.fightHits, s.leaveHits = 0, 0
 			s.syncLeft, s.syncRight = false, false
+			s.clearAutoIdentity()
 		}
 		s.layoutProfile = f.LayoutProfile
 	}
@@ -1121,10 +1124,12 @@ func (s *session) applyFight(raw bool) {
 		s.leaveHits++
 		if s.leaveHits >= leaveN {
 			s.fighting = false
+			s.noFightHoldSince = time.Time{}
 			s.clearRoundOpening()
 			s.left.Reset()
 			s.right.Reset()
 			s.syncLeft, s.syncRight = false, false
+			s.clearAutoIdentity()
 		}
 	}
 }
@@ -1189,43 +1194,71 @@ func isEndScene(ends []string, scene string) bool {
 	return false
 }
 
+const fightHoldExitDelay = 8 * time.Second
+
+// expireNoFightHold ends a match stuck in an unrecognized non-fight hold (e.g.
+// an unindexed game mode menu, room, or desktop where Gated retains sticky
+// scene="fight" with Hold=true, Fighting=false) after fightHoldExitDelay, once
+// no substitute countdown is still ticking. Explicit hold scenes (VS/character
+// swap), blank cinematic fades, and capture errors do not count toward this
+// timeout.
+func (s *session) expireNoFightHold(f frame.Frame) bool {
+	if !s.fighting || f.Err != nil || !f.Hold || f.Fighting ||
+		isHoldScene(s.cfg.Scene.HoldScenes, f.Scene) || f.Scene == "blank" || f.CapturedAt.IsZero() {
+		s.noFightHoldSince = time.Time{}
+		return false
+	}
+	if s.noFightHoldSince.IsZero() || f.CapturedAt.Before(s.noFightHoldSince) {
+		s.noFightHoldSince = f.CapturedAt
+		return false
+	}
+	if f.CapturedAt.Sub(s.noFightHoldSince) < fightHoldExitDelay {
+		return false
+	}
+	if len(s.left.LatestRemaining(f.CapturedAt)) > 0 || len(s.right.LatestRemaining(f.CapturedAt)) > 0 {
+		return false
+	}
+	s.noFightHoldSince = time.Time{}
+	s.fighting = false
+	s.holdFreeze = false
+	s.inheritOnReturn = false
+	s.clearRoundOpening()
+	s.left.Reset()
+	s.right.Reset()
+	s.fightHits, s.leaveHits = 0, 0
+	s.syncLeft, s.syncRight = false, false
+	s.autoScene = f.Scene
+	s.clearAutoIdentity()
+	return true
+}
+
 func (s *session) maybeAutoSide(f frame.Frame) {
 	if f.Err != nil {
 		return
 	}
+	prevScene := s.autoScene
+	s.autoScene = f.Scene
 	// A VS result may already be in flight when the user disables the option.
 	// Reject it before caching identity as well as before changing the live side.
 	if f.Scene == "vs" && !s.cfg.UI.PreMatchSideRecognition {
 		return
 	}
-	if f.Scene != "" && isEndScene(s.cfg.Scene.EndScenes, f.Scene) {
-		// A lobby or result page is proof the match is over: clear at once.
-		s.darkSince = time.Time{}
+	// A new match's VS page must not inherit the previous match's side. Upstream
+	// clears it here; the fork keeps that, and additionally clears on a queue,
+	// pick or ban page, which likewise belongs to a match that has not started.
+	if f.Scene == "vs" && !s.fighting && s.autoIdentityFromVS && prevScene != "vs" {
+		s.clearAutoIdentity()
+	}
+	if f.Scene != "" && f.Scene != "fight" && f.Scene != "vs" && f.Scene != "blank" {
 		s.clearAutoIdentity()
 		return
 	}
-	if f.Scene != "" && isHoldScene(s.cfg.Scene.HoldScenes, f.Scene) && f.Scene != "vs" {
-		// Queue, pick and ban pages belong to a match that has not started yet,
-		// so a side recognised in the previous match must not survive them.
-		s.darkSince = time.Time{}
-		s.clearAutoIdentity()
+	// blank is a loading blackout inside a match (after a VS page, or between
+	// rounds) and keeps the recognised side. The match ending is signalled by a
+	// lobby or result page, or by upstream's no-fight hold timeout.
+	if f.Scene == "blank" {
 		return
 	}
-	if f.Scene != "" && f.Scene != "fight" && f.Scene != "vs" {
-		// A loading blackout after a VS page is part of the same match, so the
-		// recognised side must survive it. Measured blackouts between a VS page
-		// and the next fight reach 1.86 s, while the gap between a finished
-		// match and the next VS page starts at 2.80 s, so darkGrace separates
-		// them. Anything longer is treated as the match having ended.
-		if s.darkSince.IsZero() {
-			s.darkSince = f.CapturedAt
-		}
-		if f.CapturedAt.Sub(s.darkSince) >= darkGrace {
-			s.clearAutoIdentity()
-		}
-		return
-	}
-	s.darkSince = time.Time{}
 	if !manualSide(f.PlayerSide) {
 		return
 	}

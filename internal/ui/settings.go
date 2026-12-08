@@ -20,13 +20,6 @@ import (
 
 const identityFreshFor = 2 * time.Second
 
-// darkGrace is how long a loading blackout may last before the recognised side
-// is discarded. Recorded blackouts between a VS page and the next fight reach
-// 1.86 s; the gap between a finished match and the next VS page starts at
-// 2.80 s. Two seconds separates them, and a lobby or result page still clears
-// at once without waiting for it.
-const darkGrace = 2 * time.Second
-
 func manualSide(side string) bool { return side == "left" || side == "right" }
 
 func sideMode(label string) string {

@@ -24,10 +24,10 @@ type replayRecord struct {
 	OppName    string    `json:"opponent_name"`
 }
 
-// TestBlackoutReplayOnRecordedMatch replays a recorded match through
-// maybeAutoSide and reports how often the side was dropped while the scene was
-// still a fight or a VS page. Skips when the private recording is absent.
-func TestBlackoutReplayOnRecordedMatch(t *testing.T) {
+// TestSideReplayOnRecordedMatch replays a recorded match through maybeAutoSide
+// and requires that a blackout inside a match never drops the recognised side.
+// Skips when the private recording is absent.
+func TestSideReplayOnRecordedMatch(t *testing.T) {
 	const path = "D:/zai/naruto-fork/debug/sessions/session-20261206-002604-1083435510/capture.jsonl"
 	f, err := os.Open(path)
 	if err != nil {
@@ -43,7 +43,7 @@ func TestBlackoutReplayOnRecordedMatch(t *testing.T) {
 
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	frames, keptThroughShort, clearedAfterLong := 0, 0, 0
+	frames, keptThroughBlackout, droppedInBlackout := 0, 0, 0
 	var prevSide string
 	for sc.Scan() {
 		var rec replayRecord
@@ -65,31 +65,25 @@ func TestBlackoutReplayOnRecordedMatch(t *testing.T) {
 			CapturedAt: at, Scene: rec.Scene, Fighting: rec.Fighting, Hold: rec.Hold,
 			PlayerSide: rec.PlayerSide, PlayerName: rec.PlayerName, OppName: rec.OppName,
 		})
-		// The bug: a blackout that follows a VS page and is shorter than the
-		// grace period must not drop the recognised side. The old behaviour
-		// cleared on the first non-fight, non-vs frame, so this counter is what
-		// distinguishes the two.
-		if prevSide != "" && s.side == "" && rec.Scene != "lobby" && rec.Scene != "result" {
-			if s.darkSince.IsZero() && rec.Scene != "" && rec.Scene != "fight" && rec.Scene != "vs" {
-				// Cleared on the very first blackout frame: no grace applied.
-				clearedAfterLong++
-				t.Logf("cleared on first blackout frame at %s scene=%q", at.Format("15:04:05.000"), rec.Scene)
+		if rec.Scene == "blank" {
+			if prevSide != "" && s.side == prevSide {
+				keptThroughBlackout++
+			} else if prevSide != "" && s.side == "" {
+				droppedInBlackout++
+				t.Logf("blackout dropped the side at %s", at.Format("15:04:05.000"))
 			}
-		}
-		if prevSide != "" && s.side == prevSide && rec.Scene != "" && rec.Scene != "fight" && rec.Scene != "vs" {
-			keptThroughShort++
 		}
 		prevSide = s.side
 	}
 	if err := sc.Err(); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("replayed %d frames, kept through blackout=%d, cleared on first blackout frame=%d",
-		frames, keptThroughShort, clearedAfterLong)
-	if clearedAfterLong != 0 {
-		t.Fatalf("%d blackouts cleared the side without waiting for the grace period", clearedAfterLong)
+	t.Logf("replayed %d frames, kept through blackout=%d, dropped in blackout=%d",
+		frames, keptThroughBlackout, droppedInBlackout)
+	if droppedInBlackout != 0 {
+		t.Fatalf("%d blackouts dropped the recognised side", droppedInBlackout)
 	}
-	if keptThroughShort == 0 {
-		t.Fatal("no blackout kept the side: the replay did not exercise the grace period")
+	if keptThroughBlackout == 0 {
+		t.Fatal("no blackout kept the side: the replay did not exercise the path")
 	}
 }
