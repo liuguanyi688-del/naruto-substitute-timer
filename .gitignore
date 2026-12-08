@@ -37,3 +37,6 @@
 
 # 视频中间文件
 /video/out/
+
+# Generated Windows icon resource (build.bat runs windres)
+cmd/timer-app/appicon.syso

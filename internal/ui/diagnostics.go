@@ -80,8 +80,16 @@ func (s *session) startDiagnostics(record bool, replayEnabled ...bool) error {
 	if root == "" {
 		root = "debug"
 	}
+	sessions := filepath.Join(root, "sessions")
+	// Old sessions are pruned before a new one starts, so an always-on recorder
+	// cannot grow the debug directory without bound. Failures are not fatal: a
+	// full disk must not stop the timer from recording.
+	diagnostics.PruneSessions(sessions, diagnostics.SessionRetention{
+		KeepSessions: diagnostics.DefaultSessionRetention,
+		MaxBytes:     diagnostics.DefaultSessionBytes,
+	})
 	r, err := diagnostics.New(diagnostics.Options{
-		Root: filepath.Join(root, "sessions"), RecordFrames: record, RecordHUDEvidence: record, Replay: replay, Config: cfg,
+		Root: sessions, RecordFrames: record, RecordHUDEvidence: record, Replay: replay, Config: cfg,
 	})
 	if err != nil {
 		return err

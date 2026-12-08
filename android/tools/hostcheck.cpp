@@ -53,6 +53,27 @@
 namespace {
 std::atomic<uint64_t> g_newCalls{0}, g_newBytes{0};
 std::atomic<int64_t> g_liveBytes{0};
+
+// usableSize and heapBytes keep the allocation counters portable: glibc has
+// malloc_usable_size and mallinfo2, other hosts (mingw, musl) do not, and the
+// counters only need a stable approximation.
+size_t usableSize(void* p) {
+#if defined(__GLIBC__) || defined(__linux__)
+    return malloc_usable_size(p);
+#else
+    (void)p;
+    return 0;
+#endif
+}
+
+double heapBytes() {
+#if defined(__GLIBC__)
+    struct mallinfo2 mi = mallinfo2();
+    return static_cast<double>(mi.uordblks + mi.hblkhd);
+#else
+    return 0.0;
+#endif
+}
 }  // namespace
 #if !defined(main)
 namespace {
@@ -62,14 +83,14 @@ void* countedNew(size_t n) {
     if (p != nullptr) {
         g_newCalls.fetch_add(1, std::memory_order_relaxed);
         g_newBytes.fetch_add(n, std::memory_order_relaxed);
-        g_liveBytes.fetch_add(static_cast<int64_t>(malloc_usable_size(p)), std::memory_order_relaxed);
+        g_liveBytes.fetch_add(static_cast<int64_t>(usableSize(p)), std::memory_order_relaxed);
     }
     return p;
 }
 
 void countedDelete(void* p) {
     if (p == nullptr) return;
-    g_liveBytes.fetch_sub(static_cast<int64_t>(malloc_usable_size(p)), std::memory_order_relaxed);
+    g_liveBytes.fetch_sub(static_cast<int64_t>(usableSize(p)), std::memory_order_relaxed);
     std::free(p);
 }
 }  // namespace
@@ -321,15 +342,12 @@ std::string memLine() {
         }
         std::fclose(f);
     }
-    struct mallinfo2 mi = mallinfo2();
     char buf[256];
     std::snprintf(buf, sizeof buf, "live=%.2fMiB malloc=%.2fMiB rss=%.1fMiB hwm=%.1fMiB",
-                  static_cast<double>(g_liveBytes.load()) / 1048576.0,
-                  static_cast<double>(mi.uordblks + mi.hblkhd) / 1048576.0, static_cast<double>(rss) / 1024.0,
-                  static_cast<double>(hwm) / 1024.0);
+                  static_cast<double>(g_liveBytes.load()) / 1048576.0, heapBytes() / 1048576.0,
+                  static_cast<double>(rss) / 1024.0, static_cast<double>(hwm) / 1024.0);
     return buf;
 }
-
 double percentile(std::vector<double> v, double p) {
     if (v.empty()) return 0;
     std::sort(v.begin(), v.end());

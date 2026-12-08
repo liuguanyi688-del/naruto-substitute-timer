@@ -16,6 +16,18 @@ rem so go.sum is never consulted for it: verify the cache before using it.
 go mod verify || goto :fail
 echo Preparing native draw diagnostics
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\fyne-diagnostics\prepare.ps1 || goto :fail
+rem The executable's own icon (taskbar, desktop shortcut, Explorer) comes from a
+rem .syso the Go linker picks up automatically. Fyne's SetIcon only decorates
+rem the window. windres is optional: without it the build still succeeds, just
+rem with the default icon.
+if not exist cmd\timer-app\appicon.syso (
+  where windres >nul 2>&1 && (
+    echo Compiling app icon resource
+    pushd assets
+    windres -i appicon.rc -o ..\cmd\timer-app\appicon.syso -O coff
+    popd
+  ) || echo windres not found; building without the executable icon resource
+)
 echo [1/5] timer CLI
 go build -trimpath -ldflags "%LDFLAGS%" -o bin\timer.exe ./cmd/timer || goto :fail
 echo [2/5] calibration UI

@@ -83,7 +83,15 @@ private:
 
 // VS footer：960×540 左右/底部锚点，不随战斗豆/头像校准。
 bool VSNameRegions(const detect::ContentArea& area, const Rect& bounds, std::array<Rect, 2>& out);
+// 忍界大战六人 VS：账号更靠屏幕两侧，框更宽（Port of vsNameRegionsTeam3）。
+bool VSNameRegionsTeam3(const detect::ContentArea& area, const Rect& bounds, std::array<Rect, 2>& out);
+bool VSNameRegionsFor(const std::array<std::array<double, 4>, 2>& boxes, const detect::ContentArea& area,
+                      const Rect& bounds, std::array<Rect, 2>& out);
 std::string FooterAccount(const std::array<std::string, variants>& raw, const std::vector<std::string>& names);
+// 六人 VS 的宽松匹配：允许整段差 1 个字形、允许首尾纯数字徽章/百分比；
+// 返回配置里的账号名与实际读到的文本（字形证据必须取自读到的文本）。
+bool FooterAccountLooseText(const std::array<std::string, variants>& raw, const std::vector<std::string>& names,
+                            std::string& account, std::string& read);
 
 // Go lettering：白字黑边的像素签名（这里是 64 位哈希，只比相等）与像素数。
 uint64_t Lettering(const RGBA& img, Rect roi, int& white);
@@ -159,6 +167,9 @@ struct ReadResult {
     std::array<std::string, 2> values;
     std::array<std::shared_ptr<GlyphEvidence>, 2> proofs;
     std::array<std::array<std::string, variants>, 2> texts;  // 没读的处理为空串
+    // 六人 VS 宽松匹配时实际读到的文本；字形证据必须取自它，而不是配置里的
+    // 拼写（容错 1 个字形后配置拼写并不出现在 OCR 输出里）。
+    std::array<std::string, 2> readText;
     int rows = 0;
     double rowMillis = 0;  // 各行耗时之和
     std::string err;
@@ -168,9 +179,11 @@ bool ReadAccounts(const ocr::Recognizer& recognizer, const std::array<RGBA, 2>& 
 
 // Footer values are pure full accounts (no parentheses); proofs stay nil so the
 // whole ROI lettering signature binds them. A suffix invalidates even accepted text.
+// profile "vs-team3" selects the loose matcher and fills readText.
 bool ReadFooterAccounts(const ocr::Recognizer& recognizer, const std::array<RGBA, 2>& strips,
                         const std::array<Rect, 2>& regions, const std::vector<std::string>& names,
-                        ReadResult& out, const std::atomic<bool>* cancel = nullptr);
+                        ReadResult& out, const std::atomic<bool>* cancel = nullptr,
+                        const std::string& profile = "vs");
 
 // Go valueState。
 struct ValueState {
@@ -275,6 +288,10 @@ private:
                             std::array<int, 2>& white);
     bool poll(std::shared_ptr<Completion>& out);
     bool hudReadable(const engine::Result& res) const;
+    // VS 账号条用哪种布局：先试标准框，没有命中任何已配置账号就换六人框，
+    // 并记住生效的那个（Go 的 e.vsProfile）。
+    std::string vsProfile() const;
+    void rememberVSProfile(const std::string& profile, bool matched);
 
     std::shared_ptr<engine::Engine> inner_;
     config::Config cfg_;
@@ -297,6 +314,7 @@ private:
     bool haveKey_ = false;
     TimeNs lastAt_ = 0, nextAt_ = 0, pausedAt_ = 0, retryAt_ = 0;
     std::string namesKey_;
+    std::string vsProfile_ = "vs";  // last VS account strip layout that produced a match
     std::array<Side, 2> sides_;
     mutable std::mutex statusMu_;
     std::string status_ = "waiting", lastError_;

@@ -21,3 +21,9 @@ var ASAvatars embed.FS
 
 //go:embed avatars/index.json
 var ASAvatarIndex []byte
+
+// AppIcon is the window and taskbar icon. It is an original drawing (a log on
+// a red countdown ring), not game artwork.
+//
+//go:embed icon.png
+var AppIcon []byte

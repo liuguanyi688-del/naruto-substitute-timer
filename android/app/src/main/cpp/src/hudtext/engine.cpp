@@ -396,6 +396,21 @@ bool Engine::hudReadable(const engine::Result& res) const {
     return engine::hasCompleteHUD(res);
 }
 
+// Standard and 3v3 team VS use different account strips. Try one layout first;
+// if it yields no configured account, use the other on the next OCR pass and
+// remember the one that worked.
+std::string Engine::vsProfile() const { return vsProfile_ == "vs-team3" ? "vs-team3" : "vs"; }
+
+void Engine::rememberVSProfile(const std::string& profile, bool matched) {
+    if (matched) {
+        vsProfile_ = profile;
+    } else if (profile == "vs") {
+        vsProfile_ = "vs-team3";
+    } else if (profile == "vs-team3") {
+        vsProfile_ = "vs";
+    }
+}
+
 // Go pauseText: a remembered fight with a short observation hold is not a new scene; no
 // fields are emitted during it. Android differs (nt/hudtext.h): on the phone our own overlay
 // card sits on the duel's round marker, so a fight is "uncertain" for a frame every second or
@@ -463,7 +478,7 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
         res.PlayerName.clear();
         res.OppName.clear();
     }
-    const std::string profile = vs ? "vs" : res.LayoutProfile;
+    const std::string profile = vs ? vsProfile() : res.LayoutProfile;
     bool active = !names.empty() && img != nullptr && (vs ||
                   (enabled_ && (profile == "duel" || profile == "camp") && hudReadable(res)));
     std::array<Rect, 2> regions;
@@ -522,6 +537,7 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
                         (sides_[i].account.accepted.empty() ? "" : "=");
             }
             if (worker_ != nullptr) worker_->Log("text result used:" + note);
+            if (vs) rememberVSProfile(done->profile, !done->values[0].empty() || !done->values[1].empty());
         } else if (worker_ != nullptr) {
             worker_->Log(std::string("text result dropped: ") +
                          (done->generation != generation_ ? "scene/hold changed" : at - done->at > resultMaxAge ? "too old" : "geometry changed"));
@@ -579,8 +595,8 @@ engine::Result Engine::AnalyzeAt(const RGBA* img, TimeNs at) {
                     job->err = loadError.empty() ? std::string("本机文字识别模型不可用") : loadError;
                 } else {
                     ReadResult r;
-                    const bool ok = job->profile == "vs"
-                        ? ReadFooterAccounts(*recognizer, *strips, job->regions, job->names, r, cancel.get())
+                    const bool ok = job->profile == "vs" || job->profile == "vs-team3"
+                        ? ReadFooterAccounts(*recognizer, *strips, job->regions, job->names, r, cancel.get(), job->profile)
                         : ReadAccounts(*recognizer, *strips, job->regions, r, cancel.get());
                     if (!ok) {
                         job->err = r.err.empty() ? std::string("识别失败") : r.err;

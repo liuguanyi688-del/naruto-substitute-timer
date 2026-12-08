@@ -79,31 +79,37 @@ type session struct {
 	calibrationFeed  calibrationFeed
 	calibrationWin   *calibrationWindow
 
-	mu                  sync.Mutex
-	beads               []frame.Bead
-	status              string
-	fighting            bool
-	fightHits           int
-	leaveHits           int
-	sceneObservedAt     time.Time
-	holdFreeze          bool
-	inheritOnReturn     bool
-	roundBaseline       [2]bool // Each side leaves opening calibration independently.
-	roundOpeningActive  bool    // Opening marker can briefly disappear behind animation effects.
-	roundOpeningSeenAt  time.Time
-	cadence             timerapp.ObservationCadence
-	syncLeft            bool
-	syncRight           bool
-	scene               string
-	hold                bool // Scene/capture uncertainty, never an individual bean's confidence.
-	captureLost         bool
-	engine              string
-	layoutProfile       string
-	observationSpace    timerapp.ObservationSpace
-	side                string
-	autoIdentity        identity.Readout
-	autoIdentityAt      time.Time
-	autoIdentityFromVS  bool
+	mu                 sync.Mutex
+	beads              []frame.Bead
+	status             string
+	fighting           bool
+	fightHits          int
+	leaveHits          int
+	sceneObservedAt    time.Time
+	holdFreeze         bool
+	inheritOnReturn    bool
+	roundBaseline      [2]bool // Each side leaves opening calibration independently.
+	roundOpeningActive bool    // Opening marker can briefly disappear behind animation effects.
+	roundOpeningSeenAt time.Time
+	cadence            timerapp.ObservationCadence
+	syncLeft           bool
+	syncRight          bool
+	scene              string
+	hold               bool // Scene/capture uncertainty, never an individual bean's confidence.
+	captureLost        bool
+	engine             string
+	layoutProfile      string
+	observationSpace   timerapp.ObservationSpace
+	side               string
+	autoIdentity       identity.Readout
+	autoIdentityAt     time.Time
+	autoIdentityFromVS bool
+	// darkSince is when the screen stopped showing a battle or VS page (a
+	// loading blackout or an empty scene). A blackout shorter than
+	// darkGrace keeps the recognised side; a longer one clears it, because a
+	// match that ended without ever reaching a lobby or result page would
+	// otherwise carry the old side into the next match.
+	darkSince           time.Time
 	myName              string
 	oppName             string
 	leftNinja           string
@@ -249,6 +255,7 @@ func Run(cfg config.Config, provider frame.Provider, options ...Option) error {
 	}
 	a.Settings().SetTheme(newChromaTheme())
 	w := a.NewWindow(overlayTitle)
+	w.SetIcon(appIconResource())
 	w.SetMaster() // Closing the timer also quits hidden settings windows.
 	s := newSession(cfg, provider, w)
 	for _, option := range options {
@@ -1191,10 +1198,34 @@ func (s *session) maybeAutoSide(f frame.Frame) {
 	if f.Scene == "vs" && !s.cfg.UI.PreMatchSideRecognition {
 		return
 	}
-	if f.Scene != "" && f.Scene != "fight" && f.Scene != "vs" {
+	if f.Scene != "" && isEndScene(s.cfg.Scene.EndScenes, f.Scene) {
+		// A lobby or result page is proof the match is over: clear at once.
+		s.darkSince = time.Time{}
 		s.clearAutoIdentity()
 		return
 	}
+	if f.Scene != "" && isHoldScene(s.cfg.Scene.HoldScenes, f.Scene) && f.Scene != "vs" {
+		// Queue, pick and ban pages belong to a match that has not started yet,
+		// so a side recognised in the previous match must not survive them.
+		s.darkSince = time.Time{}
+		s.clearAutoIdentity()
+		return
+	}
+	if f.Scene != "" && f.Scene != "fight" && f.Scene != "vs" {
+		// A loading blackout after a VS page is part of the same match, so the
+		// recognised side must survive it. Measured blackouts between a VS page
+		// and the next fight reach 1.86 s, while the gap between a finished
+		// match and the next VS page starts at 2.80 s, so darkGrace separates
+		// them. Anything longer is treated as the match having ended.
+		if s.darkSince.IsZero() {
+			s.darkSince = f.CapturedAt
+		}
+		if f.CapturedAt.Sub(s.darkSince) >= darkGrace {
+			s.clearAutoIdentity()
+		}
+		return
+	}
+	s.darkSince = time.Time{}
 	if !manualSide(f.PlayerSide) {
 		return
 	}

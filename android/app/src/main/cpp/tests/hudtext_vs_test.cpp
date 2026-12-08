@@ -57,6 +57,36 @@ void rules() {
     check(boxes[0] == MakeRect(126, 579, 202, 606) && boxes[1] == MakeRect(815, 579, 896, 606), "bottom not top anchoring");
     check(VSNameRegions({20, 30, 1200, 540}, MakeRect(0, 0, 1300, 700), boxes), "wide footer");
     check(boxes[0] == MakeRect(126, 519, 202, 546) && boxes[1] == MakeRect(1055, 519, 1136, 546), "independent left/right anchors");
+
+    // 3v3 team VS: both strips reach further out than the standard footer, and
+    // the right one is the wider of the two.
+    std::array<Rect, 2> standard, team;
+    check(VSNameRegions({0, 0, 960, 540}, MakeRect(0, 0, 960, 540), standard), "standard footer for comparison");
+    check(VSNameRegionsTeam3({0, 0, 960, 540}, MakeRect(0, 0, 960, 540), team), "team3 footer");
+    check(team[0].Min.X < standard[0].Min.X && team[1].Max.X > standard[1].Max.X,
+          "team3 reaches further out on both sides");
+    check(team[1].Dx() > team[0].Dx(), "team3 right strip is wider");
+
+    // Loose matching: one misread glyph, and a numeric rank badge or loading
+    // percentage beside the account.
+    const std::vector<std::string> mine{"柳贯一亦贯一", "耍老师"};
+    std::string account, read;
+    check(FooterAccountLooseText({"柳贯一亦贯一", "柳贯一亦贯一", ""}, mine, account, read) && account == "柳贯一亦贯一",
+          "team3 whole strip");
+    check(FooterAccountLooseText({"柳贯一亦贯一44", "柳贯一亦贯一44", ""}, mine, account, read) && account == "柳贯一亦贯一",
+          "team3 trailing rank badge");
+    check(FooterAccountLooseText({"92%柳贯一亦贯一", "92%柳贯一亦贯一", ""}, mine, account, read) && account == "柳贯一亦贯一",
+          "team3 leading percentage");
+    check(FooterAccountLooseText({"雯老师", "雯老师", "雯老师"}, mine, account, read) && account == "耍老师" && read == "雯老师",
+          "team3 one misread glyph, evidence from the read text");
+    for (const auto& raw : std::vector<std::array<std::string, 3>>{
+            {"柳贯一亦", "柳贯一亦", "柳贯一亦"}, {"柳冠二亦贯二", "柳冠二亦贯二", "柳冠二亦贯二"},
+            {"柳贯一亦贯一号", "柳贯一亦贯一号", "柳贯一亦贯一号"}, {"忍界大战", "忍界大战", "忍界大战"},
+            {"44", "44", "44"}, {"92%", "92%", "92%"}, {"柳贯一亦贯一", "", ""}})
+        check(!FooterAccountLooseText(raw, mine, account, read),
+              "team3 rejects prefix, two glyphs, longer name, rank, one view");
+    check(!FooterAccountLooseText({"一二三四五六七", "一二三四五六七", "一二三四五六七"}, {"一二三四五六七"}, account, read),
+          "team3 rejects a configured name longer than six characters");
 }
 
 void staticPipeline(const RGBA& img, const std::string& label) {

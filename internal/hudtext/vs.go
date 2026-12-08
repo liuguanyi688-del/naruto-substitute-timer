@@ -14,10 +14,14 @@ func vsNameRegions(area detect.ContentArea, bounds image.Rectangle) ([2]image.Re
 	return vsNameRegionsFor([2][4]float64{{.11, .905, .08, .05}, {.828, .905, .085, .05}}, area, bounds)
 }
 
-// vsNameRegionsTeam3 is the 3v3 team VS: the right account box is wider and
-// sits slightly closer to the screen edge than the standard footer.
+// vsNameRegionsTeam3 is the 3v3 team VS. Measured on a 2560x1440 client: the
+// left account spans 123-435px and the right one 2141-2500px of the width, so
+// both strips must reach further out than the standard footer. Each box stops
+// just short of the rank badge (left 87-96px, right past 2500px) and the
+// loading percentage (477-641px), because a stray glyph from either turns the
+// account into a longer string the matcher must reject.
 func vsNameRegionsTeam3(area detect.ContentArea, bounds image.Rectangle) ([2]image.Rectangle, bool) {
-	return vsNameRegionsFor([2][4]float64{{.112, .912, .078, .038}, {.825, .912, .127, .038}}, area, bounds)
+	return vsNameRegionsFor([2][4]float64{{.045, .912, .129, .038}, {.833, .912, .1364, .038}}, area, bounds)
 }
 
 func vsNameRegionsFor(regions [2][4]float64, area detect.ContentArea, bounds image.Rectangle) ([2]image.Rectangle, bool) {

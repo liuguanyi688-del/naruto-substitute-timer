@@ -1,0 +1,4 @@
+// Windows resource script: the executable's own icon, so the taskbar, desktop
+// shortcut and Explorer show it. Fyne's SetIcon only decorates the window; this
+// is what the OS reads from the file itself.
+1 ICON "icon.ico"

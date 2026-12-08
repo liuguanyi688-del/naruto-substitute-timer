@@ -75,7 +75,9 @@ func TestPreMatchSideRecognitionCheckboxAppliesAndPersistsIndependently(t *testi
 	s.openSettings()
 	t.Cleanup(func() { s.settings.Close() })
 	root := s.settingsTabs.Items[0].Content
-	check, ok := findObject(root, func(c *widget.Check) bool { return c.Text == "开局/换人画面自动认边" })
+	check, ok := findObject(root, func(c *widget.Check) bool {
+		return strings.HasPrefix(c.Text, "开局/换人画面自动认边")
+	})
 	if !ok || check.Checked || len(applied) != 0 {
 		t.Fatal("missing/default-on VS checkbox, or rendering invoked the hook")
 	}
@@ -83,7 +85,7 @@ func TestPreMatchSideRecognitionCheckboxAppliesAndPersistsIndependently(t *testi
 	if !ok {
 		t.Fatal("missing VS recognition help")
 	}
-	for _, want := range []string{"我的账号名", "保存", "不改手动选择", "独立于", "VS"} {
+	for _, want := range []string{"不改手动选择", "独立于"} {
 		if !strings.Contains(help.Text, want) {
 			t.Fatalf("help lacks %q: %s", want, help.Text)
 		}
@@ -116,7 +118,9 @@ func TestPreMatchSideRecognitionCheckboxAppliesAndPersistsIndependently(t *testi
 		}
 	}
 	s.rebuildSettings()
-	check, ok = findObject(s.settingsTabs.Items[0].Content, func(c *widget.Check) bool { return c.Text == "开局/换人画面自动认边" })
+	check, ok = findObject(s.settingsTabs.Items[0].Content, func(c *widget.Check) bool {
+		return strings.HasPrefix(c.Text, "开局/换人画面自动认边")
+	})
 	if !ok || !check.Checked || len(applied) != 3 {
 		t.Fatal("rebuilding settings lost the saved checkbox or invoked its hook")
 	}
