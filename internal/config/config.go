@@ -278,6 +278,10 @@ type UIConfig struct {
 	MiniSize *ScreenSize `json:"miniSize,omitempty"`
 	// ShowNotice shows the launch notice on every start (default on).
 	ShowNotice bool `json:"showNotice"`
+	// QuickStartSeen records that the first-run quick start was already shown.
+	// It is written once, so a new user sees the guide exactly once and an
+	// existing config never shows it again.
+	QuickStartSeen bool `json:"quickStartSeen,omitempty"`
 	// WarnSeconds is the reminder threshold in seconds (0.1 steps, [0.1, 15.0]):
 	// the countdown turns amber (or red) and the optional sound plays there.
 	WarnSeconds float64 `json:"warnSeconds"`

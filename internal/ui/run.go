@@ -302,6 +302,23 @@ func Run(cfg config.Config, provider frame.Provider, options ...Option) error {
 	}
 	go s.loop()
 	s.startAutomaticUpdateChecks()
+	if !cfg.UI.QuickStartSeen {
+		// First run: show the guide, then the launch notice behind it, so a new
+		// user reads how to set up before anything else.
+		go func() {
+			if !s.wait(400 * time.Millisecond) {
+				return
+			}
+			fyne.Do(func() {
+				if !s.stopped() {
+					s.showQuickStart()
+				}
+			})
+			if err := s.markQuickStartSeen(); err != nil {
+				return // a failed save only means the guide shows once more
+			}
+		}()
+	}
 	if cfg.UI.ShowNotice {
 		go func() {
 			if !s.wait(400 * time.Millisecond) {
